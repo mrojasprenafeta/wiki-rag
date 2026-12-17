@@ -1,0 +1,22 @@
+# Un título exacto de Wikipedia en inglés por línea. Algunos se parecen a propósito (calamares, planetas)
+# para que encontrar el trozo correcto no sea trivial.
+Octopus
+Giant squid
+Colossal squid
+Cuttlefish
+Blue whale
+Sperm whale
+Great white shark
+Whale shark
+Axolotl
+Tardigrade
+Honey bee
+Platypus
+Venus flytrap
+Venus
+Mars
+Jupiter
+Saturn
+Black hole
+Neutron star
+Mariana Trench

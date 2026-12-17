@@ -1,0 +1,121 @@
+# wiki-rag: preguntas sobre Wikipedia con citas verificadas
+
+RAG local, sin servicios de pago: busca en artículos cargados en una base propia, responde solo con lo que
+encontró, cita el trozo que respalda cada frase y descarta lo que no logra verificar. Si las fuentes no alcanzan,
+lo dice. Nació de la verificación de fuentes de un generador de guiones propio.
+
+## Cómo funciona
+
+```mermaid
+flowchart LR
+  subgraph Carga
+    W[Wikipedia] --> C[Trozos por sección<br/>con solape] --> E[Embeddings<br/>nomic-embed-text] --> DB[(ChromaDB)]
+  end
+  subgraph Pregunta
+    Q[Pregunta] --> S[Semántica]
+    Q --> B[BM25]
+    DB --> S
+    DB --> B
+    S --> F[Fusión RRF<br/>5 trozos]
+    B --> F
+    F --> L[LLM local<br/>qwen2.5:14b] --> V{Verificación} --> R[Respuesta con citas<br/>o «no hay información»]
+    V -. 1 reparación .-> L
+  end
+```
+
+## Cómo correrlo
+
+Necesitas Python 3.12 y [Ollama](https://ollama.com) abierto. El modelo de respuestas ocupa unos 10 GB.
+
+```bash
+python -m venv .venv
+.venv\Scripts\activate          # en Linux o macOS: source .venv/bin/activate
+pip install -r requirements.txt
+ollama pull nomic-embed-text:v1.5
+ollama pull qwen2.5:14b
+
+python -m rag ingest
+python -m rag ask "How many hearts does an octopus have?" --detalle
+python -m rag search "cuttlefish pupil shape" --modo bm25
+python -m rag eval
+python tests/test_rag.py
+```
+
+`ingest` carga los 20 artículos de `rag/topics.txt`. Repetirlo no duplica: un artículo solo se recalcula si
+Wikipedia publicó una revisión nueva o cambió la forma de trocear o el modelo de embeddings. Probado en Windows.
+
+## Archivos
+
+| Archivo | Qué hace |
+|---|---|
+| `sources.py`, `chunking.py`, `ingest.py` | Descargar, trocear y cargar |
+| `embeddings.py`, `store.py`, `llm.py` | Modelos y base vectorial, intercambiables (`models.py`) |
+| `search.py` | Búsqueda semántica, BM25 y combinada |
+| `answer.py`, `verify.py`, `critic.py` | Respuesta y verificación |
+| `evaluate.py`, `eval_set.py` | Métricas y preguntas |
+
+## Decisiones
+
+- **Trozos por sección, ~1.200 caracteres, 200 de solape:** cada uno trata un tema y no se corta una idea. No se
+  probaron otros tamaños.
+- **Título y sección dentro del texto que se vectoriza:** un trozo suelto ("It can reach 14 m") no dice de qué habla.
+- **BM25 además de vectores:** acierta con nombres y cifras exactas.
+- **RRF para combinar:** usa posiciones, porque un coseno y un puntaje BM25 no están en la misma escala.
+- **Embeddings en CPU:** la GPU queda libre para el modelo de respuestas.
+- **Verificación en capas:** la cita debe estar en el trozo citado (`quote_in_source`), las
+  cifras deben salir de la cita y un revisor LLM compara cada frase con su trozo (`review_sentences`).
+  `quote_in_source` tolera un 15 % de diferencia, por eso las cifras se comprueban aparte.
+- **Forma de la salida:** el modelo local a veces devuelve JSON roto, se queda en bucle o entrega palabras
+  sueltas. Se reintenta con otra temperatura y se descarta lo que no sea una frase.
+- **Corte por similitud 0,60:** solo filtra preguntas claramente ajenas. Los puntajes de preguntas sin respuesta
+  (0,55 a 0,75) se cruzan con los de preguntas con respuesta (0,66 a 0,87), así que ningún corte las separa; ahí
+  decide el modelo. El valor se eligió mirando el mismo conjunto de evaluación.
+
+## Resultados
+
+986 trozos de 20 artículos, `nomic-embed-text:v1.5` en CPU y `qwen2.5:14b` en una RTX 4080 SUPER.
+
+**Recuperación** (26 preguntas con respuesta). Dio lo mismo en todas las corridas.
+
+| Método | hit@1 | hit@3 | hit@5 | MRR |
+|---|---|---|---|---|
+| Semántica | 54 % | 73 % | 81 % | 0,662 |
+| BM25 | 46 % | 77 % | 81 % | 0,619 |
+| Híbrida (RRF) | 50 % | 69 % | 81 % | 0,635 |
+
+La híbrida **no** mejoró a la semántica en este conjunto. La diferencia es de una o dos preguntas, así que no
+permite elegir; se dejó la híbrida por diseño, no porque los números lo demuestren.
+
+**Respuestas** (32 preguntas). El modelo no es determinista y las cifras cambian entre corridas, por eso van dos.
+Entre ambas solo se agregó el filtro de frases de una palabra.
+
+| Métrica | Corrida 1 | Corrida 2 (código actual) |
+|---|---|---|
+| Respondidas, de las que tienen respuesta | 92 % (24 de 26) | 85 % (22 de 26) |
+| Citan el pasaje esperado | 62 % (16 de 26) | 50 % (13 de 26) |
+| Abstención correcta en preguntas sin respuesta | 100 % (6 de 6) | 100 % (6 de 6) |
+| Afirmaciones que pasan sin reparar | 88 % | 74 % |
+| Tiempo medio por pregunta | 8 s | 8 s |
+
+**Revisión a mano de la corrida 2** (hecha con el asistente de IA que ayudó a escribir el código): de 22
+respuestas, 19 correctas y 3 erróneas, aunque sus citas pasaron la verificación. «Citan el pasaje esperado» es
+estricta: varias respuestas correctas citan otro trozo que dice lo mismo.
+
+**El hueco que muestran los errores:** la verificación comprueba que cada frase esté respaldada por su trozo, no que
+responda la pregunta. Ante la pregunta por el ojo del calamar gigante contestó con el dato del calamar *colosal*, y
+ante el pulso de la ballena más grande, con la respiración del cachalote.
+
+## Límites conocidos
+
+- El conjunto es pequeño (32 preguntas): una sola pregunta mueve el hit rate unos 4 puntos.
+- Las preguntas las redactó el asistente de IA que ayudó a escribir el código, después de leer los trozos.
+- La fidelidad la decide el mismo verificador que filtra las respuestas; no hay un juez independiente.
+- El texto plano de Wikipedia pierde tablas, fórmulas y fichas laterales.
+- Solo inglés.
+
+## Siguientes pasos
+
+Control de pertinencia de la respuesta, respuestas reproducibles (semilla fija), API con FastAPI y Docker,
+despliegue en la nube, CI/CD y monitoreo de calidad, costo y latencia.
+
+Los textos citados son de Wikipedia, bajo licencia CC BY-SA.

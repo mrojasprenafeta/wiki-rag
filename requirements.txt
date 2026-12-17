@@ -1,0 +1,5 @@
+requests>=2.32
+pydantic>=2.8
+chromadb==1.5.9
+rank-bm25==0.2.2
+# modelos (Ollama, no pip):  ollama pull nomic-embed-text:v1.5  &&  ollama pull qwen2.5:14b
