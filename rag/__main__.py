@@ -5,6 +5,7 @@
     python -m rag search "how deep is it"     # solo búsqueda, con puntajes
     python -m rag ask "How many hearts does an octopus have?"
     python -m rag eval [--solo-busqueda]
+    python -m rag judge                       # un juez independiente (Gemini) califica la última evaluación
 """
 import argparse
 import sys
@@ -29,7 +30,11 @@ def main(argv: list[str] | None = None) -> int:
     a.add_argument("question")
     a.add_argument("--detalle", action="store_true", help="mostrar trozos usados y lo descartado")
     sub.add_parser("eval", help="medir la calidad").add_argument("--solo-busqueda", action="store_true")
+    sub.add_parser("judge", help="calificar la última evaluación con Gemini")
     args = parser.parse_args(argv)
+    if args.command == "judge":  # no necesita el índice ni Ollama
+        from rag.judge import run as judge
+        return judge()
 
     store, embedder = ChromaStore(), OllamaEmbedder()
 

@@ -14,6 +14,7 @@ from rag.answer import NO_INFO, Claim, Draft, answer, check_claim  # noqa: E402
 from rag.chunking import chunk_article, sections  # noqa: E402
 from rag.evaluate import rank_of, retrieval_metrics  # noqa: E402
 from rag.ingest import ingest  # noqa: E402
+from rag.judge import Verdict, Verdicts, agreement, judge_rows, key_of  # noqa: E402
 from rag.models import Chunk, Hit  # noqa: E402
 from rag.search import Retriever, rrf, tokenize  # noqa: E402
 from rag.sources import Page  # noqa: E402
@@ -179,6 +180,33 @@ class Answering(unittest.TestCase):
     def test_low_similarity_does_not_call_the_model(self):
         a = answer("Tokyo?", [hit(ARTICLE, similarity=0.2)], llm_returning(), approve)
         self.assertEqual(a.render(), NO_INFO)
+
+
+class Judge(unittest.TestCase):
+    ROW = {"pregunta": "How wide is the eye?", "afirmaciones": [
+        {"frase": "It is 27 cm.", "cita": "c", "titulo": "Colossal squid", "seccion": "s", "texto": "t"}]}
+
+    def fake(self, system, prompt):
+        self.calls += 1
+        return Verdicts(verdicts=[Verdict(id=1, faithful=True, relevance="no_answer", reason="other squid")]), "fake"
+
+    def test_cached_answers_are_not_judged_again(self):
+        self.calls = 0
+        cache = judge_rows([self.ROW], {}, self.fake)
+        judge_rows([self.ROW], cache, self.fake)
+        self.assertEqual((self.calls, cache[key_of(self.ROW)]["relevance"]), (1, "no_answer"))
+
+    def test_quota_error_keeps_going_without_raising(self):
+        def broken(system, prompt):
+            raise RuntimeError("429")
+        self.assertEqual(judge_rows([self.ROW], {}, broken), {})
+
+    def test_agreement_with_a_person(self):
+        good = {"faithful": True, "relevance": "answers"}
+        bad = {"faithful": True, "relevance": "no_answer"}
+        result = agreement({"a": good, "b": bad, "c": good}, {"a": True, "b": False, "c": False})
+        self.assertAlmostEqual(result["acuerdo"], 2 / 3)
+        self.assertEqual((result["malas_detectadas_por_el_juez"], result["malas_para_la_persona"]), (1, 2))
 
 
 class Metrics(unittest.TestCase):

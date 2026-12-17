@@ -62,6 +62,9 @@ def evaluate_answers(retriever: Retriever) -> tuple[dict, list[dict]]:
             "borrador": a.drafted, "pasaron_primero": a.passed_first, "finales": len(a.claims),
             "similitud": max((h.similarity or 0 for h in hits), default=0),
             "segundos": time.time() - t0, "respuesta": a.render(), "descartado": a.rejected, "motivo": a.reason, "fallo_modelo": a.failed,
+            # lo que necesita el juez (rag/judge.py): cada frase con el trozo que cita
+            "afirmaciones": [{"frase": c.sentence, "cita": c.quote, "titulo": h.chunk.title,
+                              "seccion": h.chunk.section, "texto": h.chunk.text} for c, h in zip(a.claims, cited)],
         })
         print(f"  {i}/{len(QUESTIONS)} [{rows[-1]['segundos']:.0f}s] {'respondió' if a.answered else 'sin información'}"
               f": {question}", flush=True)

@@ -1,6 +1,6 @@
 # wiki-rag: preguntas sobre Wikipedia con citas verificadas
 
-RAG local, sin servicios de pago: busca en artículos cargados en una base propia, responde solo con lo que
+RAG local (solo el juez de evaluación, opcional, usa una API externa): busca en artículos cargados en una base propia, responde solo con lo que
 encontró, cita el trozo que respalda cada frase y descarta lo que no logra verificar. Si las fuentes no alcanzan,
 lo dice. Nació de la verificación de fuentes de un generador de guiones propio.
 
@@ -52,7 +52,7 @@ Wikipedia publicó una revisión nueva o cambió la forma de trocear o el modelo
 | `embeddings.py`, `store.py`, `llm.py` | Modelos y base vectorial, intercambiables (`models.py`) |
 | `search.py` | Búsqueda semántica, BM25 y combinada |
 | `answer.py`, `verify.py`, `critic.py` | Respuesta y verificación |
-| `evaluate.py`, `eval_set.py` | Métricas y preguntas |
+| `evaluate.py`, `eval_set.py`, `judge.py` | Métricas, preguntas y juez |
 
 ## Decisiones
 
@@ -86,30 +86,50 @@ Wikipedia publicó una revisión nueva o cambió la forma de trocear o el modelo
 La híbrida **no** mejoró a la semántica en este conjunto. La diferencia es de una o dos preguntas, así que no
 permite elegir; se dejó la híbrida por diseño, no porque los números lo demuestren.
 
-**Respuestas** (32 preguntas). El modelo no es determinista y las cifras cambian entre corridas, por eso van dos.
-Entre ambas solo se agregó el filtro de frases de una palabra.
+**Respuestas** (32 preguntas). El modelo no es determinista y las cifras cambian entre corridas, por eso van tres.
+Entre la primera y la segunda solo se agregó el filtro de frases de una palabra.
 
-| Métrica | Corrida 1 | Corrida 2 (código actual) |
-|---|---|---|
-| Respondidas, de las que tienen respuesta | 92 % (24 de 26) | 85 % (22 de 26) |
-| Citan el pasaje esperado | 62 % (16 de 26) | 50 % (13 de 26) |
-| Abstención correcta en preguntas sin respuesta | 100 % (6 de 6) | 100 % (6 de 6) |
-| Afirmaciones que pasan sin reparar | 88 % | 74 % |
-| Tiempo medio por pregunta | 8 s | 8 s |
+| Métrica | Corrida 1 | Corrida 2 | Corrida 3 |
+|---|---|---|---|
+| Respondidas, de las que tienen respuesta | 92 % | 85 % | 92 % (24 de 26) |
+| Citan el pasaje esperado | 62 % | 50 % | 58 % (15 de 26) |
+| Abstención correcta en preguntas sin respuesta | 100 % | 100 % | 100 % (6 de 6) |
+| Afirmaciones que pasan sin reparar | 88 % | 74 % | 83 % |
+| Tiempo medio por pregunta | 8 s | 8 s | 7 s |
 
-**Revisión a mano de la corrida 2** (hecha con el asistente de IA que ayudó a escribir el código): de 22
-respuestas, 19 correctas y 3 erróneas, aunque sus citas pasaron la verificación. «Citan el pasaje esperado» es
-estricta: varias respuestas correctas citan otro trozo que dice lo mismo.
+«Citan el pasaje esperado» es estricta: varias respuestas correctas citan otro trozo que dice lo mismo.
 
-**El hueco que muestran los errores:** la verificación comprueba que cada frase esté respaldada por su trozo, no que
-responda la pregunta. Ante la pregunta por el ojo del calamar gigante contestó con el dato del calamar *colosal*, y
-ante el pulso de la ballena más grande, con la respiración del cachalote.
+## Juez independiente
+
+La verificación comprueba que cada frase esté respaldada por su trozo, no que responda la pregunta. Para medir eso,
+otro modelo (Gemini 3.6 Flash) califica las respuestas guardadas en dos ejes: fidelidad y pertinencia.
+
+| Corrida 3, 24 respuestas | |
+|---|---|
+| Fieles a su fuente | 24 |
+| Contestan la pregunta | 21 |
+| No la contestan | 3 |
+
+Las tres que no contestan son fieles a su cita: por ejemplo, ante la pregunta por el ojo del calamar gigante dio el
+dato del calamar *colosal*. Coinciden con las tres que se ven mal al leer las 24 con el asistente de IA que ayudó a
+escribir el código. **Aún no se compara con una calificación humana a ciegas**, así que no se sabe cuánto fiarse del
+juez fuera de este conjunto.
+
+```bash
+export GEMINI_API_KEY=...        # en PowerShell: $env:GEMINI_API_KEY="..."
+python -m rag eval               # guarda respuestas y fuentes
+python -m rag judge              # califica (3 llamadas para 24 respuestas)
+```
+
+`judge` crea `data/revision_humana.csv`. Al llenar la columna `correcta` con si/no y repetir el comando, informa el
+acuerdo entre el juez y la persona.
 
 ## Límites conocidos
 
 - El conjunto es pequeño (32 preguntas): una sola pregunta mueve el hit rate unos 4 puntos.
 - Las preguntas las redactó el asistente de IA que ayudó a escribir el código, después de leer los trozos.
-- La fidelidad la decide el mismo verificador que filtra las respuestas; no hay un juez independiente.
+- El juez es otro LLM y todavía no está calibrado contra una persona. Se usa solo al evaluar: no frena
+  respuestas.
 - El texto plano de Wikipedia pierde tablas, fórmulas y fichas laterales.
 - Solo inglés.
 
