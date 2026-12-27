@@ -221,5 +221,17 @@ class Metrics(unittest.TestCase):
         self.assertIsNone(rank_of(hits, "Saturn", "three hearts"))
 
 
+class Rerank(unittest.TestCase):
+    def test_reorders_the_hybrid_candidates(self):
+        class Fake:
+            def scores(self, question, texts):
+                return [1.0 if "hearts" in t else 0.0 for t in texts]
+
+        retriever = Retriever.__new__(Retriever)
+        retriever.reranker = Fake()
+        retriever.hybrid = lambda q: [hit("about rings"), hit("They have three hearts.")]
+        self.assertEqual(retriever.search("q", "reranker")[0].chunk.text, "They have three hearts.")
+
+
 if __name__ == "__main__":
     unittest.main()

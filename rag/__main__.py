@@ -29,7 +29,9 @@ def main(argv: list[str] | None = None) -> int:
     a = sub.add_parser("ask", help="preguntar")
     a.add_argument("question")
     a.add_argument("--detalle", action="store_true", help="mostrar trozos usados y lo descartado")
-    sub.add_parser("eval", help="medir la calidad").add_argument("--solo-busqueda", action="store_true")
+    e = sub.add_parser("eval", help="medir la calidad")
+    e.add_argument("--solo-busqueda", action="store_true")
+    e.add_argument("--reranker", action="store_true", help="medir también el reranker y responder con él")
     sub.add_parser("judge", help="calificar la última evaluación con Gemini")
     args = parser.parse_args(argv)
     if args.command == "judge":  # no necesita el índice ni Ollama
@@ -44,7 +46,11 @@ def main(argv: list[str] | None = None) -> int:
               f"{stats['errores']} con error. Total en el índice: {len(store.all())} trozos.")
         return 1 if stats["errores"] else 0
 
-    retriever = Retriever(store, embedder)
+    reranker = None
+    if (args.command == "search" and args.modo == "reranker") or (args.command == "eval" and args.reranker):
+        from rag.rerank import CrossEncoderReranker
+        reranker = CrossEncoderReranker()
+    retriever = Retriever(store, embedder, reranker)
     if not retriever.chunks:
         print("El índice está vacío. Corre primero: python -m rag ingest")
         return 1

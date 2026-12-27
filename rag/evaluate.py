@@ -39,6 +39,8 @@ def evaluate_search(retriever: Retriever) -> dict:
             print(f"  AVISO: el pasaje «{passage}» no está en el índice ({title})")
     results = {}
     for mode in MODES:
+        if mode == "reranker" and not retriever.reranker:
+            continue
         ranks, times = [], []
         for question, title, passage in answerable:
             t0 = time.time()
@@ -53,7 +55,7 @@ def evaluate_answers(retriever: Retriever) -> tuple[dict, list[dict]]:
     rows = []
     for i, (question, title, passage) in enumerate(QUESTIONS, 1):
         t0 = time.time()
-        hits = retriever.search(question)
+        hits = retriever.search(question, "reranker" if retriever.reranker else "hibrida")
         a = answer(question, hits)
         cited = [hits[c.source - 1] for c in a.claims]
         rows.append({

@@ -50,7 +50,7 @@ Wikipedia publicó una revisión nueva o cambió la forma de trocear o el modelo
 |---|---|
 | `sources.py`, `chunking.py`, `ingest.py` | Descargar, trocear y cargar |
 | `embeddings.py`, `store.py`, `llm.py` | Modelos y base vectorial, intercambiables (`models.py`) |
-| `search.py` | Búsqueda semántica, BM25 y combinada |
+| `search.py`, `rerank.py` | Búsqueda semántica, BM25, combinada y reordenada con un cross-encoder |
 | `answer.py`, `verify.py`, `critic.py` | Respuesta y verificación |
 | `evaluate.py`, `eval_set.py`, `judge.py` | Métricas, preguntas y juez |
 
@@ -103,6 +103,39 @@ En la corrida 4 el modelo no entregó una salida válida en una pregunta. Con un
 variación que ya había entre corridas, no se puede atribuir la diferencia al revisor.
 
 «Citan el pasaje esperado» es estricta: varias respuestas correctas citan otro trozo que dice lo mismo.
+
+## Reranker (opcional, desde v0.2.0)
+
+Un cross-encoder (`cross-encoder/ms-marco-MiniLM-L-6-v2`, unos 90 MB, en CPU) vuelve a ordenar los candidatos de la
+búsqueda híbrida. Recuperación:
+
+| Método | hit@1 | hit@3 | hit@5 | MRR | Tiempo por búsqueda |
+|---|---|---|---|---|---|
+| Híbrida | 50 % | 69 % | 81 % | 0,635 | 29 ms |
+| Híbrida + reranker | 65 % | 88 % | 96 % | 0,782 | 290 ms |
+
+De las 26 preguntas, 9 quedaron mejor posicionadas, 17 igual y ninguna peor. Con las reservas de siempre: el conjunto
+es chico y las preguntas las redactó el asistente de IA leyendo los trozos.
+
+Respuestas (32 preguntas), respondiendo con los 5 trozos del reranker:
+
+| Métrica | Híbrida (corridas 1 a 4) | Con reranker, corrida A | Con reranker, corrida B |
+|---|---|---|---|
+| Respondidas | 85 a 92 % | 92 % | 92 % |
+| Citan el pasaje esperado | 50 a 62 % | 65 % | 65 % |
+| Abstención correcta | 100 % | 100 % | 100 % |
+| Afirmaciones que pasan sin reparar | 73 a 88 % | 75 % | 78 % |
+| Tiempo medio por pregunta | 7 a 8 s | 7 s | 9 s |
+
+El juez Gemini, sobre las 24 respuestas de la corrida B, dio 22 fieles y 21 que contestan (con la híbrida, corrida 3:
+24 y 21). Se cita más veces el pasaje esperado, pero **el juez no ve respuestas mejores**. `ask` todavía usa la
+búsqueda híbrida.
+
+```bash
+pip install torch transformers   # solo para el reranker; descarga el modelo la primera vez
+python -m rag eval --solo-busqueda --reranker
+python -m rag search "cuttlefish pupil shape" --modo reranker
+```
 
 ## Juez independiente
 
