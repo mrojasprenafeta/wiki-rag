@@ -107,7 +107,7 @@ variación que ya había entre corridas, no se puede atribuir la diferencia al r
 ## Prueba en QA: reranker
 
 Un cross-encoder (`cross-encoder/ms-marco-MiniLM-L-6-v2`, unos 90 MB, en CPU) vuelve a ordenar los candidatos de la
-búsqueda híbrida. Solo se midió la recuperación:
+búsqueda híbrida. Recuperación:
 
 | Método | hit@1 | hit@3 | hit@5 | MRR | Tiempo por búsqueda |
 |---|---|---|---|---|---|
@@ -115,8 +115,21 @@ búsqueda híbrida. Solo se midió la recuperación:
 | Híbrida + reranker | 65 % | 88 % | 96 % | 0,782 | 290 ms |
 
 De las 26 preguntas, 9 quedaron mejor posicionadas, 17 igual y ninguna peor. Con las reservas de siempre: el conjunto
-es chico y las preguntas las redactó el asistente de IA leyendo los trozos. **No se midió** el efecto en las
-respuestas, y `ask` todavía usa la búsqueda híbrida.
+es chico y las preguntas las redactó el asistente de IA leyendo los trozos.
+
+Respuestas (32 preguntas), respondiendo con los 5 trozos del reranker:
+
+| Métrica | Híbrida (corridas 1 a 4) | Con reranker, corrida A | Con reranker, corrida B |
+|---|---|---|---|
+| Respondidas | 85 a 92 % | 92 % | 92 % |
+| Citan el pasaje esperado | 50 a 62 % | 65 % | 65 % |
+| Abstención correcta | 100 % | 100 % | 100 % |
+| Afirmaciones que pasan sin reparar | 73 a 88 % | 75 % | 78 % |
+| Tiempo medio por pregunta | 7 a 8 s | 7 s | 9 s |
+
+El juez Gemini, sobre las 24 respuestas de la corrida B, dio 22 fieles y 21 que contestan (con la híbrida, corrida 3:
+24 y 21). Se cita más veces el pasaje esperado, pero **el juez no ve respuestas mejores**. `ask` todavía usa la
+búsqueda híbrida.
 
 ```bash
 pip install torch transformers   # solo para el reranker; descarga el modelo la primera vez
