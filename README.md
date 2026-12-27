@@ -119,6 +119,7 @@ es chico y las preguntas las redactó el asistente de IA leyendo los trozos. **N
 respuestas, y `ask` todavía usa la búsqueda híbrida.
 
 ```bash
+pip install torch transformers   # solo para el reranker; descarga el modelo la primera vez
 python -m rag eval --solo-busqueda --reranker
 python -m rag search "cuttlefish pupil shape" --modo reranker
 ```
