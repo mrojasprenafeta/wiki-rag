@@ -12,6 +12,8 @@ LLM_NUM_CTX = int(os.getenv("RAG_NUM_CTX", "8192"))
 EMBED_MODEL = os.getenv("RAG_EMBED_MODEL", "nomic-embed-text:v1.5")
 EMBED_GPU_LAYERS = int(os.getenv("RAG_EMBED_GPU_LAYERS", "0"))  # 0 = en CPU: la GPU se comparte
 LLM_MODEL = os.getenv("RAG_LLM_MODEL", "qwen2.5:14b")
+# respaldo si el principal entra en bucle o no entrega un JSON válido; "" lo desactiva
+LLM_FALLBACK_MODEL = os.getenv("RAG_LLM_FALLBACK", "mistral-small:24b")
 
 CHUNK_CHARS = 1200      # ~300 tokens: un tema por trozo
 OVERLAP_CHARS = 200     # se repiten las últimas frases del trozo anterior

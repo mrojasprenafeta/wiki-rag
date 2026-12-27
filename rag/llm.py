@@ -47,8 +47,9 @@ def _stream(payload: dict) -> str:
 
 
 def chat_json(system: str, user: str, schema: type[T], temperature: float = 0.8, retries: int = 2) -> T:
+    """Pide una respuesta al modelo principal y, si no la consigue, al de respaldo."""
+    models = list(dict.fromkeys(m for m in (config.LLM_MODEL, config.LLM_FALLBACK_MODEL) if m))
     payload = {
-        "model": config.LLM_MODEL,
         "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
         "format": _required(schema.model_json_schema()),
         "stream": True,
@@ -57,10 +58,20 @@ def chat_json(system: str, user: str, schema: type[T], temperature: float = 0.8,
                     "repeat_penalty": 1.1},
     }
     error: Exception | None = None
-    for _ in range(retries + 1):
-        try:
-            return schema.model_validate_json(_stream(payload))
-        except (requests.Timeout, requests.ConnectionError, ValidationError, ValueError, TimeoutError) as e:
-            error = e
-            print(f"  [llm] reintento por: {type(e).__name__}")
-    raise RuntimeError(f"Ollama falló tras {retries + 1} intentos: {error}")
+    for model in models:
+        payload["model"] = model
+        # el respaldo se descarga al terminar: es grande y la GPU se comparte
+        payload["keep_alive"] = "5m" if model == config.LLM_MODEL else 0
+        for _ in range(retries + 1):
+            try:
+                return schema.model_validate_json(_stream(payload))
+            except (requests.Timeout, requests.ConnectionError, requests.HTTPError, ValidationError, ValueError,
+                    TimeoutError) as e:
+                # si falta el modelo principal hay que enterarse; si falta el de respaldo, solo no ayuda
+                if isinstance(e, requests.HTTPError) and model == config.LLM_MODEL:
+                    raise
+                error = e
+                print(f"  [llm] {model} falló por: {type(e).__name__}")
+                if "repeat limit" in str(e):  # en bucle: repetir con el mismo modelo suele dar lo mismo
+                    break
+    raise RuntimeError(f"Ollama falló con {' y '.join(models)}: {error}")

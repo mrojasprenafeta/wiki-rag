@@ -5,11 +5,15 @@
 import sys
 import tempfile
 import unittest
+from unittest import mock
+
+import requests
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
+from rag import config, llm  # noqa: E402
 from rag.answer import NO_INFO, Claim, Draft, answer, check_claim  # noqa: E402
 from rag.chunking import chunk_article, sections  # noqa: E402
 from rag.evaluate import rank_of, retrieval_metrics  # noqa: E402
@@ -219,6 +223,48 @@ class Metrics(unittest.TestCase):
         hits = [hit("other text"), hit("They have three hearts.")]
         self.assertEqual(rank_of(hits, "Octopus", "three hearts"), 2)
         self.assertIsNone(rank_of(hits, "Saturn", "three hearts"))
+
+
+class Fallback(unittest.TestCase):
+    def run_chat(self, outputs):
+        """outputs: lo que entrega cada llamada, en orden (texto o excepción)."""
+        used, queue = [], list(outputs)
+
+        def stream(payload):
+            used.append(payload["model"])
+            out = queue.pop(0)
+            if isinstance(out, Exception):
+                raise out
+            return out
+
+        with mock.patch.object(llm, "_stream", stream), mock.patch.object(config, "LLM_MODEL", "principal"), \
+                mock.patch.object(config, "LLM_FALLBACK_MODEL", "respaldo"):
+            try:
+                return llm.chat_json("s", "u", Draft), used
+            except RuntimeError:
+                return None, used
+
+    OK = '{"answerable": false, "claims": []}'
+
+    def test_no_fallback_when_it_works(self):
+        self.assertEqual(self.run_chat([self.OK])[1], ["principal"])
+
+    def test_loop_goes_straight_to_fallback(self):
+        result, used = self.run_chat([ValueError("prediction aborted, token repeat limit reached"), self.OK])
+        self.assertIsNotNone(result)
+        self.assertEqual(used, ["principal", "respaldo"])
+
+    def test_bad_json_retries_before_fallback(self):
+        self.assertEqual(self.run_chat(["x", "x", "x", self.OK])[1], ["principal"] * 3 + ["respaldo"])
+
+    def test_gives_up_when_both_fail(self):
+        result, used = self.run_chat(["x"] * 6)
+        self.assertIsNone(result)
+        self.assertEqual(len(used), 6)
+
+    def test_missing_main_model_is_not_hidden(self):
+        with self.assertRaises(requests.HTTPError):
+            self.run_chat([requests.HTTPError("404")])
 
 
 if __name__ == "__main__":

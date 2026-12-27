@@ -33,6 +33,7 @@ python -m venv .venv
 pip install -r requirements.txt
 ollama pull nomic-embed-text:v1.5
 ollama pull qwen2.5:14b
+ollama pull mistral-small:24b   # opcional: respaldo, unos 14 GB
 
 python -m rag ingest
 python -m rag ask "How many hearts does an octopus have?" --detalle
@@ -67,6 +68,8 @@ Wikipedia publicó una revisión nueva o cambió la forma de trocear o el modelo
   `quote_in_source` tolera un 15 % de diferencia, por eso las cifras se comprueban aparte.
 - **Forma de la salida:** el modelo local a veces devuelve JSON roto, se queda en bucle o entrega palabras
   sueltas. Se reintenta con otra temperatura y se descarta lo que no sea una frase.
+- **Modelo de respaldo:** si el principal entra en bucle o no entrega un JSON válido, se pide lo mismo a
+  `mistral-small:24b` (`RAG_LLM_FALLBACK`, vacío para desactivarlo). Las cifras de abajo son de antes de agregarlo.
 - **Corte por similitud 0,60:** solo filtra preguntas claramente ajenas. Los puntajes de preguntas sin respuesta
   (0,55 a 0,75) se cruzan con los de preguntas con respuesta (0,66 a 0,87), así que ningún corte las separa; ahí
   decide el modelo. El valor se eligió mirando el mismo conjunto de evaluación.
@@ -103,6 +106,24 @@ En la corrida 4 el modelo no entregó una salida válida en una pregunta. Con un
 variación que ya había entre corridas, no se puede atribuir la diferencia al revisor.
 
 «Citan el pasaje esperado» es estricta: varias respuestas correctas citan otro trozo que dice lo mismo.
+
+## Prueba en QA: modelo de respaldo
+
+Una corrida con el respaldo activado, comparada con la corrida 4:
+
+| Métrica | Corrida 4 | Con respaldo |
+|---|---|---|
+| Respondidas | 88 % | 88 % |
+| Citan el pasaje esperado | 54 % | 58 % |
+| Abstención correcta | 100 % | 100 % |
+| Preguntas en que el modelo falló | 3 % | 0 % |
+| Afirmaciones que pasan sin reparar | 73 % | 75 % |
+| Tiempo medio por pregunta | 7 s | 34 s |
+
+El respaldo **no ayudó** en esta corrida: las 6 llamadas a `mistral-small:24b` terminaron en `ReadTimeout` (150 s sin
+ningún token) en una tarjeta de 16 GB compartida. La causa no se investigó; en una prueba aislada respondió en 28 s.
+El juez alcanzó a calificar 10 de 23 respuestas (las 10 correctas) antes de que Gemini devolviera 503. Las diferencias
+en las demás métricas están dentro de la variación entre corridas.
 
 ## Juez independiente
 
