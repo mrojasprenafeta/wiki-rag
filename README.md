@@ -104,6 +104,25 @@ variación que ya había entre corridas, no se puede atribuir la diferencia al r
 
 «Citan el pasaje esperado» es estricta: varias respuestas correctas citan otro trozo que dice lo mismo.
 
+## Prueba en QA: reranker
+
+Un cross-encoder (`cross-encoder/ms-marco-MiniLM-L-6-v2`, unos 90 MB, en CPU) vuelve a ordenar los candidatos de la
+búsqueda híbrida. Solo se midió la recuperación:
+
+| Método | hit@1 | hit@3 | hit@5 | MRR | Tiempo por búsqueda |
+|---|---|---|---|---|---|
+| Híbrida | 50 % | 69 % | 81 % | 0,635 | 29 ms |
+| Híbrida + reranker | 65 % | 88 % | 96 % | 0,782 | 290 ms |
+
+De las 26 preguntas, 9 quedaron mejor posicionadas, 17 igual y ninguna peor. Con las reservas de siempre: el conjunto
+es chico y las preguntas las redactó el asistente de IA leyendo los trozos. **No se midió** el efecto en las
+respuestas, y `ask` todavía usa la búsqueda híbrida.
+
+```bash
+python -m rag eval --solo-busqueda --reranker
+python -m rag search "cuttlefish pupil shape" --modo reranker
+```
+
 ## Juez independiente
 
 La verificación comprueba que cada frase esté respaldada por su trozo, no que responda la pregunta. Para medir eso,

@@ -1,4 +1,4 @@
-"""Tres formas de buscar: por significado (vectores), por palabras (BM25) y combinada (RRF)."""
+"""Formas de buscar: por significado (vectores), por palabras (BM25), combinada (RRF) y combinada con reranker."""
 import re
 
 from rank_bm25 import BM25Okapi
@@ -7,7 +7,7 @@ from rag import config
 from rag.ingest import embed_text
 from rag.models import Chunk, Embedder, Hit, VectorStore
 
-MODES = ("semantica", "bm25", "hibrida")
+MODES = ("semantica", "bm25", "hibrida", "reranker")
 _STOP = frozenset("a an and are as at be by can do does for from has have how in is it its of on or that the their "
                   "there these this to was were what when where which who why with".split())
 
@@ -28,8 +28,8 @@ def rrf(rankings: list[list[str]], k: int = config.RRF_K) -> dict[str, float]:
 
 
 class Retriever:
-    def __init__(self, store: VectorStore, embedder: Embedder):
-        self.store, self.embedder = store, embedder
+    def __init__(self, store: VectorStore, embedder: Embedder, reranker=None):
+        self.store, self.embedder, self.reranker = store, embedder, reranker
         self.chunks: dict[str, Chunk] = {c.id: c for c in store.all()}
         self._ids = list(self.chunks)
         docs = [tokenize(embed_text(c.title, c.section, c.text)) for c in self.chunks.values()]
@@ -55,6 +55,16 @@ class Retriever:
         order = sorted(fused, key=lambda cid: (-fused[cid], cid))[:k]
         return [Hit(chunk=chunks[cid], score=fused[cid], similarity=similarity.get(cid)) for cid in order]
 
+    def reranked(self, query: str) -> list[Hit]:
+        """Los candidatos de la híbrida, reordenados por el reranker."""
+        hits = self.hybrid(query)
+        if not hits:
+            return []
+        scores = self.reranker.scores(query, [embed_text(h.chunk.title, h.chunk.section, h.chunk.text) for h in hits])
+        order = sorted(range(len(hits)), key=lambda i: (-scores[i], i))
+        return [Hit(chunk=hits[i].chunk, score=float(scores[i]), similarity=hits[i].similarity) for i in order]
+
     def search(self, query: str, mode: str = "hibrida", k: int = config.TOP_K) -> list[Hit]:
-        method = {"semantica": self.semantic, "bm25": self.keyword, "hibrida": self.hybrid}[mode]
+        method = {"semantica": self.semantic, "bm25": self.keyword, "hibrida": self.hybrid,
+                  "reranker": self.reranked}[mode]
         return method(query)[:k]

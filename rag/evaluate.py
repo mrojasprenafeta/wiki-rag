@@ -39,6 +39,8 @@ def evaluate_search(retriever: Retriever) -> dict:
             print(f"  AVISO: el pasaje «{passage}» no está en el índice ({title})")
     results = {}
     for mode in MODES:
+        if mode == "reranker" and not retriever.reranker:
+            continue
         ranks, times = [], []
         for question, title, passage in answerable:
             t0 = time.time()
