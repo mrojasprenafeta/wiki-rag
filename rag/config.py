@@ -13,6 +13,7 @@ EMBED_MODEL = os.getenv("RAG_EMBED_MODEL", "nomic-embed-text:v1.5")
 EMBED_GPU_LAYERS = int(os.getenv("RAG_EMBED_GPU_LAYERS", "0"))  # 0 = en CPU: la GPU se comparte
 LLM_MODEL = os.getenv("RAG_LLM_MODEL", "qwen2.5:14b")
 
+# reordena los candidatos de la híbrida; "" lo desactiva y no hace falta torch
 RERANK_MODEL = os.getenv("RAG_RERANK_MODEL", "cross-encoder/ms-marco-MiniLM-L-6-v2")
 
 CHUNK_CHARS = 1200      # ~300 tokens: un tema por trozo

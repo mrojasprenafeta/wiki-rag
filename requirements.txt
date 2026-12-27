@@ -2,5 +2,6 @@ requests>=2.32
 pydantic>=2.8
 chromadb==1.5.9
 rank-bm25==0.2.2
-# opcional, solo para el reranker:  pip install torch transformers
+torch>=2.4            # reranker
+transformers>=4.45    # reranker
 # modelos (Ollama, no pip):  ollama pull nomic-embed-text:v1.5  &&  ollama pull qwen2.5:14b

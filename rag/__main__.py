@@ -29,9 +29,7 @@ def main(argv: list[str] | None = None) -> int:
     a = sub.add_parser("ask", help="preguntar")
     a.add_argument("question")
     a.add_argument("--detalle", action="store_true", help="mostrar trozos usados y lo descartado")
-    e = sub.add_parser("eval", help="medir la calidad")
-    e.add_argument("--solo-busqueda", action="store_true")
-    e.add_argument("--reranker", action="store_true", help="medir también el reranker y responder con él")
+    sub.add_parser("eval", help="medir la calidad").add_argument("--solo-busqueda", action="store_true")
     sub.add_parser("judge", help="calificar la última evaluación con Gemini")
     args = parser.parse_args(argv)
     if args.command == "judge":  # no necesita el índice ni Ollama
@@ -47,9 +45,12 @@ def main(argv: list[str] | None = None) -> int:
         return 1 if stats["errores"] else 0
 
     reranker = None
-    if (args.command == "search" and args.modo == "reranker") or (args.command == "eval" and args.reranker):
+    if config.RERANK_MODEL and (args.command in ("ask", "eval") or getattr(args, "modo", "") == "reranker"):
         from rag.rerank import CrossEncoderReranker
         reranker = CrossEncoderReranker()
+    elif getattr(args, "modo", "") == "reranker":
+        print("El reranker está desactivado (RAG_RERANK_MODEL vacío).")
+        return 1
     retriever = Retriever(store, embedder, reranker)
     if not retriever.chunks:
         print("El índice está vacío. Corre primero: python -m rag ingest")

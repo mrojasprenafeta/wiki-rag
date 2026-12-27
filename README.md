@@ -16,9 +16,9 @@ flowchart LR
     Q --> B[BM25]
     DB --> S
     DB --> B
-    S --> F[Fusión RRF<br/>5 trozos]
+    S --> F[Fusión RRF<br/>20 candidatos]
     B --> F
-    F --> L[LLM local<br/>qwen2.5:14b] --> V{Verificación} --> R[Respuesta con citas<br/>o «no hay información»]
+    F --> K[Reranker<br/>5 trozos] --> L[LLM local<br/>qwen2.5:14b] --> V{Verificación} --> R[Respuesta con citas<br/>o «no hay información»]
     V -. 1 reparación .-> L
   end
 ```
@@ -75,7 +75,7 @@ Wikipedia publicó una revisión nueva o cambió la forma de trocear o el modelo
 
 986 trozos de 20 artículos, `nomic-embed-text:v1.5` en CPU y `qwen2.5:14b` en una RTX 4080 SUPER.
 
-**Recuperación** (26 preguntas con respuesta). Las corridas 1 a 3 dieron lo mismo, y es lo que muestra la tabla. En la
+**Recuperación** (26 preguntas con respuesta; las cifras de esta sección son sin reranker). Las corridas 1 a 3 dieron lo mismo, y es lo que muestra la tabla. En la
 corrida 4 la híbrida quedó en hit@1 54 % y MRR 0,654, y la semántica en MRR 0,663.
 
 | Método | hit@1 | hit@3 | hit@5 | MRR |
@@ -104,7 +104,7 @@ variación que ya había entre corridas, no se puede atribuir la diferencia al r
 
 «Citan el pasaje esperado» es estricta: varias respuestas correctas citan otro trozo que dice lo mismo.
 
-## Reranker (opcional, desde v0.2.0)
+## Reranker (activado por defecto desde v0.3.0)
 
 Un cross-encoder (`cross-encoder/ms-marco-MiniLM-L-6-v2`, unos 90 MB, en CPU) vuelve a ordenar los candidatos de la
 búsqueda híbrida. Recuperación:
@@ -128,12 +128,11 @@ Respuestas (32 preguntas), respondiendo con los 5 trozos del reranker:
 | Tiempo medio por pregunta | 7 a 8 s | 7 s | 9 s |
 
 El juez Gemini, sobre las 24 respuestas de la corrida B, dio 22 fieles y 21 que contestan (con la híbrida, corrida 3:
-24 y 21). Se cita más veces el pasaje esperado, pero **el juez no ve respuestas mejores**. `ask` todavía usa la
-búsqueda híbrida.
+24 y 21). Se cita más veces el pasaje esperado, pero **el juez no ve respuestas mejores**. Desde v0.3.0 `ask` y `eval` usan el reranker; con `RAG_RERANK_MODEL` vacío vuelven a la híbrida.
+La primera vez descarga el modelo.
 
 ```bash
-pip install torch transformers   # solo para el reranker; descarga el modelo la primera vez
-python -m rag eval --solo-busqueda --reranker
+python -m rag eval --solo-busqueda
 python -m rag search "cuttlefish pupil shape" --modo reranker
 ```
 

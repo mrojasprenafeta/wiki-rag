@@ -64,7 +64,8 @@ class Retriever:
         order = sorted(range(len(hits)), key=lambda i: (-scores[i], i))
         return [Hit(chunk=hits[i].chunk, score=float(scores[i]), similarity=hits[i].similarity) for i in order]
 
-    def search(self, query: str, mode: str = "hibrida", k: int = config.TOP_K) -> list[Hit]:
+    def search(self, query: str, mode: str | None = None, k: int = config.TOP_K) -> list[Hit]:
+        mode = mode or ("reranker" if self.reranker else "hibrida")
         method = {"semantica": self.semantic, "bm25": self.keyword, "hibrida": self.hybrid,
                   "reranker": self.reranked}[mode]
         return method(query)[:k]
