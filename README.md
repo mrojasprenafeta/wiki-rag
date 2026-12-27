@@ -75,7 +75,8 @@ Wikipedia publicó una revisión nueva o cambió la forma de trocear o el modelo
 
 986 trozos de 20 artículos, `nomic-embed-text:v1.5` en CPU y `qwen2.5:14b` en una RTX 4080 SUPER.
 
-**Recuperación** (26 preguntas con respuesta). Dio lo mismo en todas las corridas.
+**Recuperación** (26 preguntas con respuesta). Las corridas 1 a 3 dieron lo mismo, y es lo que muestra la tabla. En la
+corrida 4 la híbrida quedó en hit@1 54 % y MRR 0,654, y la semántica en MRR 0,663.
 
 | Método | hit@1 | hit@3 | hit@5 | MRR |
 |---|---|---|---|---|
@@ -86,16 +87,20 @@ Wikipedia publicó una revisión nueva o cambió la forma de trocear o el modelo
 La híbrida **no** mejoró a la semántica en este conjunto. La diferencia es de una o dos preguntas, así que no
 permite elegir; se dejó la híbrida por diseño, no porque los números lo demuestren.
 
-**Respuestas** (32 preguntas). El modelo no es determinista y las cifras cambian entre corridas, por eso van tres.
-Entre la primera y la segunda solo se agregó el filtro de frases de una palabra.
+**Respuestas** (32 preguntas). El modelo no es determinista y las cifras cambian entre corridas, por eso van cuatro.
+Entre la primera y la segunda se agregó el filtro de frases de una palabra; antes de la cuarta se adaptó la instrucción
+del revisor LLM a este proyecto (venía de un generador de guiones).
 
-| Métrica | Corrida 1 | Corrida 2 | Corrida 3 |
-|---|---|---|---|
-| Respondidas, de las que tienen respuesta | 92 % | 85 % | 92 % (24 de 26) |
-| Citan el pasaje esperado | 62 % | 50 % | 58 % (15 de 26) |
-| Abstención correcta en preguntas sin respuesta | 100 % | 100 % | 100 % (6 de 6) |
-| Afirmaciones que pasan sin reparar | 88 % | 74 % | 83 % |
-| Tiempo medio por pregunta | 8 s | 8 s | 7 s |
+| Métrica | Corrida 1 | Corrida 2 | Corrida 3 | Corrida 4 |
+|---|---|---|---|---|
+| Respondidas, de las que tienen respuesta | 92 % | 85 % | 92 % (24 de 26) | 88 % (23 de 26) |
+| Citan el pasaje esperado | 62 % | 50 % | 58 % (15 de 26) | 54 % (14 de 26) |
+| Abstención correcta en preguntas sin respuesta | 100 % | 100 % | 100 % (6 de 6) | 100 % (6 de 6) |
+| Afirmaciones que pasan sin reparar | 88 % | 74 % | 83 % | 73 % (27 de 37) |
+| Tiempo medio por pregunta | 8 s | 8 s | 7 s | 7 s |
+
+En la corrida 4 el modelo no entregó una salida válida en una pregunta. Con una sola corrida tras el cambio, y la
+variación que ya había entre corridas, no se puede atribuir la diferencia al revisor.
 
 «Citan el pasaje esperado» es estricta: varias respuestas correctas citan otro trozo que dice lo mismo.
 
@@ -104,7 +109,7 @@ Entre la primera y la segunda solo se agregó el filtro de frases de una palabra
 La verificación comprueba que cada frase esté respaldada por su trozo, no que responda la pregunta. Para medir eso,
 otro modelo (Gemini 3.6 Flash) califica las respuestas guardadas en dos ejes: fidelidad y pertinencia.
 
-| Corrida 3, 24 respuestas | |
+| Corrida 3 (revisor anterior), 24 respuestas | |
 |---|---|
 | Fieles a su fuente | 24 |
 | Contestan la pregunta | 21 |
