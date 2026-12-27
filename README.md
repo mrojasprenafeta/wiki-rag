@@ -50,7 +50,7 @@ Wikipedia publicó una revisión nueva o cambió la forma de trocear o el modelo
 |---|---|
 | `sources.py`, `chunking.py`, `ingest.py` | Descargar, trocear y cargar |
 | `embeddings.py`, `store.py`, `llm.py` | Modelos y base vectorial, intercambiables (`models.py`) |
-| `search.py` | Búsqueda semántica, BM25 y combinada |
+| `search.py`, `rerank.py` | Búsqueda semántica, BM25, combinada y reordenada con un cross-encoder |
 | `answer.py`, `verify.py`, `critic.py` | Respuesta y verificación |
 | `evaluate.py`, `eval_set.py`, `judge.py` | Métricas, preguntas y juez |
 
@@ -104,7 +104,7 @@ variación que ya había entre corridas, no se puede atribuir la diferencia al r
 
 «Citan el pasaje esperado» es estricta: varias respuestas correctas citan otro trozo que dice lo mismo.
 
-## Prueba en QA: reranker
+## Reranker (opcional, desde v0.2.0)
 
 Un cross-encoder (`cross-encoder/ms-marco-MiniLM-L-6-v2`, unos 90 MB, en CPU) vuelve a ordenar los candidatos de la
 búsqueda híbrida. Recuperación:
